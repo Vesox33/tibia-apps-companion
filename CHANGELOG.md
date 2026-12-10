@@ -1,5 +1,9 @@
 # Zmiany
 
+## [1.0.5] – 2026-12-10
+
+- Mapa Rashida pokazuje dokładne miejsce, w którym stoi (znacznik jak na minimapie), a w Ankrahmun, Edronie i Carlin – piętro wyżej
+
 ## [1.0.4] – 2026-11-19
 
 - Okno aktualizacji pokazuje postęp pobierania (MB i pasek) zamiast samego kręciołka

@@ -62,14 +62,14 @@ SERVER_SAVE_HOUR = 10          # czas serwera (CET/CEST)
 import theme as T
 
 # Rashid – stały grafik tygodniowy (zmienia miasto o server save)
-RASHID = {   # miasto, miejsce, (x, y) depo z danych mapy tibiamaps – tawerna Rashida jest tuż obok
-    0: ("Svargrond", "tawerna Dankwarta, na południe od świątyni", (32263, 31140)),
-    1: ("Liberty Bay", "tawerna Lyonela, na zachód od depo", (32327, 32835)),
-    2: ("Port Hope", "tawerna Clyde'a, na zachód od depo", (32623, 32746)),
-    3: ("Ankrahmun", "tawerna Arito, nad pocztą", (33127, 32843)),
-    4: ("Darashia", "tawerna Miraii, na południe od guildhalli", (33214, 32455)),
-    5: ("Edron", "tawerna Mirabell, nad depo", (33169, 31812)),
-    6: ("Carlin", "depo, piętro wyżej", (32336, 31784)),
+RASHID = {   # miasto, miejsce, (x, y, z) pole, na którym stoi Rashid (z = piętro, 7 = parter)
+    0: ("Svargrond", "tawerna Dankwarta, na południe od świątyni", (32207, 31155, 7)),
+    1: ("Liberty Bay", "tawerna Lyonela, na zachód od depo", (32300, 32837, 7)),
+    2: ("Port Hope", "tawerna Clyde'a, na zachód od depo", (32577, 32753, 7)),
+    3: ("Ankrahmun", "tawerna Arito, nad pocztą", (33066, 32879, 6)),
+    4: ("Darashia", "tawerna Miraii, na południe od guildhalli", (33235, 32483, 7)),
+    5: ("Edron", "tawerna Mirabell, nad depo", (33166, 31810, 6)),
+    6: ("Carlin", "depo, piętro wyżej", (32328, 31782, 6)),
 }
 DAYS_PL = ["poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela"]
 
@@ -86,7 +86,7 @@ def rashid(now: datetime) -> tuple[str, str, str]:
 
 
 def rashid_xy(now: datetime) -> tuple[int, int]:
-    return RASHID[game_day(now).weekday()][2]
+    return RASHID[game_day(now).weekday()][2][:2]
 
 
 # ---------------------------------------------------------------- dane z TibiaData
@@ -215,18 +215,19 @@ def map_file(city: str) -> Path:
     return MAPS_DIR / (city.lower().replace(" ", "_").replace("'", "") + ".png")
 
 
+MARKER = Path(__file__).with_name("assets") / "rashid_marker.png"
+
+
 def real_map(src: QPixmap) -> QPixmap:
-    """Wycinek mapy okolicy, w której stoi Rashid, powiększony ×2 bez wygładzania (bez znacznika –
-    dokładne pole w tawernie nie jest znane, więc lepiej nie wskazywać złego miejsca)."""
+    """Wycinek mapy (Rashid na środkowym polu) powiększony ×2 bez wygładzania, ze znacznikiem jak na minimapie."""
     pm = src.scaled(src.width() * 2, src.height() * 2, Qt.IgnoreAspectRatio, Qt.FastTransformation)
-    size = pm.width()
-    p = QPainter(pm)
-    p.setPen(QColor(255, 255, 255, 170))
-    f = QFont()
-    f.setPointSizeF(7)
-    p.setFont(f)
-    p.drawText(QRectF(0, size - 15, size - 6, 13), Qt.AlignRight, "mapa: tibiamaps.io")
-    p.end()
+    mk = QPixmap(str(MARKER)) if MARKER.exists() else QPixmap()
+    if not mk.isNull():
+        mk = mk.scaled(mk.width() * 2, mk.height() * 2, Qt.IgnoreAspectRatio, Qt.FastTransformation)
+        c = (src.width() // 2) * 2 + 1          # środek pola Rashida (pole = 2×2 px)
+        p = QPainter(pm)
+        p.drawPixmap(c - mk.width() // 2, c - mk.height() // 2, mk)
+        p.end()
     return pm
 
 
