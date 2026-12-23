@@ -13,7 +13,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QFont, QGuiApplication, QTextCursor
-from PySide6.QtWidgets import (QApplication, QBoxLayout, QButtonGroup, QCheckBox, QComboBox, QDialog, QFrame,
+from PySide6.QtWidgets import (QSpinBox, QApplication, QBoxLayout, QButtonGroup, QCheckBox, QComboBox, QDialog, QFrame,
                                QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
                                QPlainTextEdit, QPushButton, QRadioButton, QScrollArea,
                                QStackedWidget, QTabWidget, QVBoxLayout, QWidget)
@@ -30,7 +30,14 @@ NO_SPOT = "(nie wykryto)"
 NO_FLOOR = "(bez piętra)"
 FLOOR_PLACEHOLDER = "wybierz piętro…"
 PAGE_CHARACTER = "(jak na stronie)"
-EVENTS = ["Double XP", "Double Loot", "Rapid Respawn", "Double XP & Skill"]
+TAG_REFILL, TAG_NO_REFILL = "Z refillem", "Bez refilla"     # własne tagi – program zakłada je sam
+
+# tagi eventów z hunt-analyser.com (grudzień 2026); pole jest edytowalne, gdyby doszły nowe
+EVENT_TAGS = ["XP/Skill Event", "Rapid Respawn Event", "A Piece of Cake Event", "Annual Autumn Vintage Event",
+              "Bewitched Event", "Colours of Magic Event", "Demon's Lullaby Event", "Full Moon Event",
+              "Last Creep Standing Event", "Lightbearer Event", "Orcsoberfest Event", "Rise of Devovorga Event",
+              "Spring into Life Event", "The First Dragon Event", "The Great Expedition Event",
+              "Winterlight Solstice Event"]
 BROWSER_CHOICES = [("auto", "Automatycznie (Edge → Chrome → Brave → Chromium)"), ("msedge", "Microsoft Edge"),
                    ("chrome", "Google Chrome"), ("brave", "Brave"), ("chromium", "Chromium (Playwright)")]
 
@@ -247,9 +254,31 @@ class HuntUploaderWidget(QWidget):
         self.char_box = form_row("Postać", self.cb_char)
         r.addWidget(self.char_box)
 
+        # refill: obowiązkowy wybór; przy „Z refillem” trzeba podać ile
+        self.refill_group = QButtonGroup(self)
+        rw = QWidget()
+        rwl = T.hbox(rw, spacing=T.S2)
+        for i, txt in enumerate((TAG_NO_REFILL, TAG_REFILL)):
+            b = QPushButton(txt)
+            b.setCheckable(True)
+            b.setObjectName("seg")
+            b.setCursor(Qt.PointingHandCursor)
+            self.refill_group.addButton(b, i)
+            rwl.addWidget(b)
+        self.sp_refills = QSpinBox()
+        self.sp_refills.setRange(1, 99)
+        self.sp_refills.setSuffix(" ×")
+        self.sp_refills.setToolTip("Ile było refilli")
+        self.sp_refills.setFixedWidth(T.S6 * 3)
+        self.sp_refills.hide()
+        rwl.addWidget(self.sp_refills)
+        rwl.addStretch(1)
+        self.refill_group.idClicked.connect(lambda _: self._refill_changed())
+        r.addWidget(form_row("Refill", rw))
+
         self.btn_prey = T.button("Prey", "plus")
         self.btn_prey.clicked.connect(self._toggle_prey)
-        self.btn_extras = T.button("Dodatki", "plus")
+        self.btn_extras = T.button("Tagi", "plus")
         self.btn_extras.clicked.connect(self._toggle_extras)
         opts = QWidget()
         ol = T.hbox(opts, spacing=T.S2)
@@ -283,24 +312,26 @@ class HuntUploaderWidget(QWidget):
         ehl = T.hbox(eh, spacing=T.S2)
         ehl.addStretch(1)
         ehl.addWidget(z2)
-        xl.addWidget(form_row("Dodatki", eh))
+        xl.addWidget(form_row("Tagi", eh))
         self.chk_xp = QCheckBox("XP Boost")
-        self.chk_boosted = QCheckBox("Boosted")
-        self.chk_boosted.setToolTip("Boosted creature")
-        self.cb_boosted = QComboBox()
-        self.cb_boosted.setEditable(True)
+        self.chk_xp.setToolTip("Własny tag „XP Boost” – jeśli go nie masz na koncie, program go założy")
+        self.chk_boosted = QCheckBox("Boosted creature")
+        self.chk_boss = QCheckBox("Boosted boss")
         self.chk_event = QCheckBox("Event")
         self.cb_event = QComboBox()
         self.cb_event.setEditable(True)
-        self.cb_event.addItems(EVENTS)
-        xl.addWidget(form_row(self.chk_xp, QWidget()))
-        xl.addWidget(form_row(self.chk_boosted, self.cb_boosted))
+        self.cb_event.addItems(EVENT_TAGS)
+        tl = QWidget()
+        tll = T.hbox(tl, spacing=T.S4)
+        for c in (self.chk_xp, self.chk_boosted, self.chk_boss):
+            tll.addWidget(c)
+        tll.addStretch(1)
+        xl.addWidget(form_row("", tl))
         xl.addWidget(form_row(self.chk_event, self.cb_event))
         self.lbl_extras = T.label("", "hint", wrap=True)
         xl.addWidget(form_row("", self.lbl_extras))
-        for chk in (self.chk_xp, self.chk_boosted, self.chk_event):
+        for chk in (self.chk_xp, self.chk_boosted, self.chk_boss, self.chk_event):
             chk.toggled.connect(lambda _: self._update_extras())
-        self.cb_boosted.currentTextChanged.connect(lambda t: self._update_extras(auto=self.chk_boosted if t.strip() else None))
         self.cb_event.currentTextChanged.connect(lambda t: self._update_extras(auto=self.chk_event if t.strip() else None))
         self.extras_box.hide()
         r.addWidget(self.extras_box)
@@ -389,8 +420,8 @@ class HuntUploaderWidget(QWidget):
         n = len(self.prey_rows)
         self.btn_prey.setText(f"Prey · {n}" if n else "Prey")
         self.btn_prey.setIcon(T.icon("check" if n else "plus"))
-        x = sum(1 for c in (self.chk_xp, self.chk_boosted, self.chk_event) if c.isChecked())
-        self.btn_extras.setText(f"Dodatki · {x}" if x else "Dodatki")
+        x = len([t for t in self._tags() if t not in (TAG_REFILL, TAG_NO_REFILL)])
+        self.btn_extras.setText(f"Tagi · {x}" if x else "Tagi")
         self.btn_extras.setIcon(T.icon("check" if x else "plus"))
 
     # ------------------------------------------------------------------ preye
@@ -424,24 +455,49 @@ class HuntUploaderWidget(QWidget):
         return [n for n, _ in sorted(counts.items(), key=lambda x: -x[1])]
 
     # ------------------------------------------------------------------ dodatki
-    def _extras_line(self) -> str:
-        parts = []
+    def _refill_changed(self):
+        on = self.refill_group.checkedId() == 1
+        self.sp_refills.setVisible(on)
+        if on:
+            self.sp_refills.setFocus()
+            self.sp_refills.selectAll()
+
+    def reset_refill(self):
+        self.refill_group.setExclusive(False)
+        for b in self.refill_group.buttons():
+            b.setChecked(False)
+        self.refill_group.setExclusive(True)
+        self.sp_refills.setValue(1)
+        self.sp_refills.hide()
+
+    def _refill_text(self) -> str:
+        n = self.sp_refills.value()
+        return f"{n} Refill" + ("s" if n > 1 else "")
+
+    def _tags(self) -> list[str]:
+        tags = []
+        if self.refill_group.checkedId() == 0:
+            tags.append(TAG_NO_REFILL)
+        elif self.refill_group.checkedId() == 1:
+            tags.append(TAG_REFILL)
         if self.chk_xp.isChecked():
-            parts.append("XP Boost")
-        if self.chk_boosted.isChecked() and self.cb_boosted.currentText().strip():
-            parts.append(f"Boosted creature: {self.cb_boosted.currentText().strip()}")
+            tags.append("XP Boost")
+        if self.chk_boosted.isChecked():
+            tags.append("Boosted Creature")
+        if self.chk_boss.isChecked():
+            tags.append("Boosted Boss")
         if self.chk_event.isChecked() and self.cb_event.currentText().strip():
-            parts.append(f"Event: {self.cb_event.currentText().strip()}")
-        return " · ".join(parts)
+            tags.append(self.cb_event.currentText().strip())
+        return tags
 
     def _update_extras(self, auto=None):
         if auto is not None and self.extras_box.isVisible():
             auto.blockSignals(True)
             auto.setChecked(True)
             auto.blockSignals(False)
-        line = self._extras_line()
-        self.lbl_extras.setText(f"Do opisu: {line}" if line else
-                                "Nie ma ich na stronie – zostaną dopisane do opisu huntu.")
+        tags = [t for t in self._tags() if t not in (TAG_REFILL, TAG_NO_REFILL)]
+        self.lbl_extras.setText(("Tagi huntu: " + ", ".join(tags)) if tags else
+                                "Zaznaczone pozycje ustawię jako tagi huntu na stronie.")
         self._update_option_buttons()
 
     # ------------------------------------------------------------------ log / status
@@ -486,12 +542,6 @@ class HuntUploaderWidget(QWidget):
             names = self._killed_names()
             for row in self.prey_rows:
                 row.set_creatures(names)
-            cur = self.cb_boosted.currentText()
-            self.cb_boosted.blockSignals(True)
-            self.cb_boosted.clear()
-            self.cb_boosted.addItems(names)
-            self.cb_boosted.setCurrentText(cur)
-            self.cb_boosted.blockSignals(False)
 
     def _fingerprints(self):
         fps = [parser.fingerprint(self.get_text(k)) for k in (parser.PARTY, parser.HUNT) if self.get_text(k)]
@@ -517,6 +567,8 @@ class HuntUploaderWidget(QWidget):
         if text == self.get_text(kind):
             return
         self.set_text(kind, text)
+        if kind in (parser.PARTY, parser.HUNT):
+            self.reset_refill()          # nowy hunt – refill trzeba wybrać od nowa
         self.nb.setCurrentIndex(self.tab_index[kind])
         dup = self.history.find([parser.fingerprint(text)])
         if self.settings.sound:
@@ -707,14 +759,14 @@ class HuntUploaderWidget(QWidget):
         character = ""
         if s.multi_char and s.characters and self.cb_char.currentText() not in ("", PAGE_CHARACTER):
             character = self.cb_char.currentText()
+        if self.refill_group.checkedId() < 0:
+            T.warn(self, "Refill", f"Wybierz „{TAG_NO_REFILL}” albo „{TAG_REFILL}”.")
+            return
         preys = [row.value() for row in self.prey_rows]
         for i, pr in enumerate(preys, 1):
             if not pr["creature"]:
                 T.warn(self, "Prey", f"Prey {i}: wybierz albo wpisz potwora.")
                 return
-        if self.chk_boosted.isChecked() and not self.cb_boosted.currentText().strip():
-            T.warn(self, "Boosted creature", "Zaznaczono „Boosted creature”, ale nie wybrano potwora.")
-            return
         tpl = self.cb_template.currentText()
         sp = self.current_spot()
         job = FillJob(hunt_name=name, party=party, hunt=hunt, input=inp,
@@ -724,9 +776,12 @@ class HuntUploaderWidget(QWidget):
                       template=(tpl if tpl and tpl != NO_TEMPLATE else None),
                       match_names=(name, sp.display if sp else ""),
                       auto_save=s.auto_save, fingerprints=fps,
-                      preys=preys, description_extra=self._extras_line())
+                      preys=preys, tags=self._tags(),
+                      create_tags=("XP Boost", TAG_REFILL, TAG_NO_REFILL),
+                      description_extra=(self._refill_text() if self.refill_group.checkedId() == 1 else ""))
         self.log(f"Wypełniam formularz: „{name}”" + (f", postać „{character}”" if character else "")
                  + (f", preye: {len(preys)}" if preys else "")
+                 + (f", tagi: {', '.join(job.tags)}" if job.tags else "")
                  + (", SAVE automatycznie." if job.auto_save else ", SAVE klikasz sam."))
         self.browser.fill(job)
 

@@ -20,7 +20,8 @@ Aplikacja na Windows dla graczy Tibii. Pomaga rezerwować respy na **tibialoot.c
 - Przechwytuje „Copy to clipboard” z Hunt, Party Hunt i Input Analyzera.
 - Rozpoznaje spot i piętro po zabitych potworach i dobiera template.
 - Ostrzega, gdy analizator był już wysłany.
-- Prey, XP Boost, Boosted creature i eventy.
+- Obowiązkowy wybór „Bez refilla” / „Z refillem” (z liczbą refilli).
+- Prey i tagi huntu: XP Boost (własny tag – program założy go, jeśli go nie masz), Boosted creature, Boosted boss i eventy.
 - Wypełnia formularz „New hunt session” jednym kliknięciem. Na życzenie od razu zapisuje.
 
 **Dziś** (pasek boczny)

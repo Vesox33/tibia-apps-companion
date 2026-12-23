@@ -262,6 +262,53 @@
       <textarea id="hunt_description" rows="3" placeholder="Enter hunt description" class="mt-1" name="hunt_session[hunt_description]"></textarea>
     </div>
 
+    <!-- uproszczona kopia pickera tagów z hunt-analyser.com (grudzień 2026) -->
+    <div id="hunt_tags_picker" class="relative" data-controller="hunt-session-tags-picker" data-hunt-session-tags-picker-max-value="10">
+      <label id="hunt_tags_label" class="!mb-0">Tags</label>
+      <input type="hidden" name="hunt_session[default_tags][]" value="">
+      <input type="hidden" name="hunt_session[custom_tags][]" value="">
+      <div data-hunt-session-tags-picker-target="chips"></div>
+      <input type="text" id="hunt_tags_filter" name="name" form="hunt_custom_tag_form" placeholder="Type to search tags..." data-hunt-session-tags-picker-target="input">
+      <div class="hidden" data-hunt-session-tags-picker-target="menu">
+      <ul id="hunt_tags_list" role="group">
+        <li data-hunt-session-tags-picker-target="option" data-label="Boosted Boss" data-group="general">
+          <label for="hunt_session_general_tags_boosted_boss">
+            <input type="checkbox" name="hunt_session[default_tags][]" id="hunt_session_general_tags_boosted_boss" value="boosted_boss" data-hunt-session-tags-picker-target="checkbox" data-label="Boosted Boss" data-action="change->hunt-session-tags-picker#toggle">
+            <span>Boosted Boss</span><span>0</span>
+          </label>
+        </li>
+        <li data-hunt-session-tags-picker-target="option" data-label="Boosted Creature" data-group="general">
+          <label for="hunt_session_general_tags_boosted_creature">
+            <input type="checkbox" name="hunt_session[default_tags][]" id="hunt_session_general_tags_boosted_creature" value="boosted_creature" data-hunt-session-tags-picker-target="checkbox" data-label="Boosted Creature" data-action="change->hunt-session-tags-picker#toggle">
+            <span>Boosted Creature</span><span>0</span>
+          </label>
+        </li>
+        <li data-hunt-session-tags-picker-target="option" data-label="Rapid Respawn Event" data-group="events">
+          <label for="hunt_session_events_tags_rapid_respawn_event">
+            <input type="checkbox" name="hunt_session[default_tags][]" id="hunt_session_events_tags_rapid_respawn_event" value="rapid_respawn_event" data-hunt-session-tags-picker-target="checkbox" data-label="Rapid Respawn Event" data-action="change->hunt-session-tags-picker#toggle">
+            <span>Rapid Respawn Event</span><span>0</span>
+          </label>
+        </li>
+        <li data-hunt-session-tags-picker-target="option" data-label="XP/Skill Event" data-group="events">
+          <label for="hunt_session_events_tags_xp_skill_event">
+            <input type="checkbox" name="hunt_session[default_tags][]" id="hunt_session_events_tags_xp_skill_event" value="xp_skill_event" data-hunt-session-tags-picker-target="checkbox" data-label="XP/Skill Event" data-action="change->hunt-session-tags-picker#toggle">
+            <span>XP/Skill Event</span><span>0</span>
+          </label>
+        </li>
+        <li data-hunt-session-tags-picker-target="option" data-label="XP Boost" data-group="custom">
+          <label for="hunt_session_custom_tags_585020426f6f7374">
+            <input type="checkbox" name="hunt_session[custom_tags][]" id="hunt_session_custom_tags_585020426f6f7374" value="XP Boost" data-hunt-session-tags-picker-target="checkbox" data-label="XP Boost" data-action="change->hunt-session-tags-picker#toggle">
+            <span>XP Boost</span><span>0</span>
+          </label>
+        </li>
+        <li data-hunt-session-tags-picker-target="option" data-label="Z refillem" data-group="custom">
+          <label for="hunt_session_custom_tag_5a"><input type="checkbox" name="hunt_session[custom_tags][]" id="hunt_session_custom_tag_5a" value="Z refillem" data-label="Z refillem"><span>Z refillem</span></label>
+        </li>
+      </ul>
+      <div data-hunt-session-tags-picker-target="createRow" class="hidden"><button type="submit" form="hunt_custom_tag_form">+ Create tag "<span data-hunt-session-tags-picker-target="createName"></span>"</button></div>
+      </div>
+    </div>
+
     <div class="flex flex-wrap items-center gap-2">
       <input name="hunt_session[is_public]" type="hidden" value="0" autocomplete="off"><input id="is_public" aria-describedby="is_public_help" class="ha-checkbox" type="checkbox" value="1" name="hunt_session[is_public]">
       <label for="is_public" class="!mb-0">Make it Public</label>

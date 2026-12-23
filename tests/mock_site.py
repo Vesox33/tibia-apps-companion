@@ -16,7 +16,7 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, parse_qsl, urlparse
 
 FIXTURE = Path(__file__).parent / "fixtures" / "new_hunt_session.html"
 TEMPLATES = {"407": "Buried Cathedral", "2": "Edron Dragon Lair", "3": "Haunted Nexus (Venore)"}
@@ -146,6 +146,7 @@ CREATURE_MODAL = """<div class="modal"><h3>Select creature</h3>
 class State:
     def __init__(self):
         self.saved: list[dict] = []
+        self.saved_raw: list[list[tuple]] = []      # wszystkie pary – dla pól wielokrotnych (tagi)
         self.logged_in = True
         self.late = False
 
@@ -199,12 +200,14 @@ def make_handler(state: State):
         def do_POST(self):
             u = urlparse(self.path)
             n = int(self.headers.get("Content-Length") or 0)
-            data = parse_qs(self.rfile.read(n).decode(), keep_blank_values=True)
+            body = self.rfile.read(n).decode()
+            data = parse_qs(body, keep_blank_values=True)
             if u.path == "/login":
                 state.logged_in = True
                 return self._send(302, headers={"Location": "/"})
             if u.path == "/hunt_sessions":
                 state.saved.append({k: v[-1] for k, v in data.items()})
+                state.saved_raw.append(parse_qsl(body, keep_blank_values=True))
                 return self._send(302, headers={"Location": f"/hunt_sessions/{len(state.saved)}"})
             return self._send(404)
 

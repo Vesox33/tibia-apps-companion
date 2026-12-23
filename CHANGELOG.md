@@ -1,5 +1,10 @@
 # Zmiany
 
+## [1.0.6] – 2026-12-23
+
+- Hunty: XP Boost, Boosted creature, Boosted boss i event ustawiane jako tagi na hunt-analyser.com zamiast dopisku w opisie. Tag „XP Boost” program zakłada sam, jeśli go nie masz.
+- Hunty: obowiązkowy wybór „Bez refilla” / „Z refillem” (tagi). Przy „Z refillem” podajesz liczbę refilli – trafia do opisu, np. „2 Refills”.
+
 ## [1.0.5] – 2026-12-10
 
 - Mapa Rashida pokazuje dokładne miejsce, w którym stoi (znacznik jak na minimapie), a w Ankrahmun, Edronie i Carlin – piętro wyżej

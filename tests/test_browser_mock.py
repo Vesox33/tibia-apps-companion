@@ -189,7 +189,7 @@ def test_preys_replace_template_and_description(env):
     w, state, ev, _ = env
     w.fill(job(preys=[{"type": "Bonus Experience", "level": 7, "creature": "Ripper Spectre"},
                       {"type": "Improved Loot", "level": 10, "creature": "Nieznany Potwor"}],
-               description_extra="XP Boost · Boosted: Ripper Spectre · Event: Double XP"))
+               description_extra="1 Refill"))
     _, _, logs = wait(ev, {"filled"})
     assert any("zastępuję je" in l for l in logs)
     wait(ev, {"saved"})
@@ -200,7 +200,7 @@ def test_preys_replace_template_and_description(env):
     assert s[f"{a}[2][prey_id]"] == ""
     desc = s["hunt_session[hunt_description]"].replace("\r\n", "\n")
     assert desc == ("from template Buried Cathedral\n"
-                    "XP Boost · Boosted: Ripper Spectre · Event: Double XP\n"
+                    "1 Refill\n"
                     "Prey: Improved Loot 10★ – Nieznany Potwor")
 
 
@@ -210,3 +210,24 @@ def test_template_prey_kept_when_no_program_preys(env):
     wait(ev, {"saved"})
     s = state.saved[-1]
     assert s["hunt_session[hunt_session_preys_attributes][0][prey_id]"] == "1"
+
+
+def test_tags_checked_and_unknown_goes_to_description(env):
+    w, state, ev, _ = env
+    w.fill(job(tags=["XP Boost", "XP/Skill Event", "Boosted Creature", "Double Loot", "z refillem"]))
+    _, _, logs = wait(ev, {"filled"})
+    assert any("Double Loot" in l and "opisu" in l for l in logs)
+    wait(ev, {"saved"})
+    raw = state.saved_raw[-1]
+    assert sorted(v for k, v in raw if k == "hunt_session[default_tags][]" and v) == ["boosted_creature", "xp_skill_event"]
+    assert [v for k, v in raw if k == "hunt_session[custom_tags][]" and v] == ["XP Boost", "Z refillem"]
+    assert state.saved[-1]["hunt_session[hunt_description]"].replace("\r\n", "\n").endswith("Double Loot")
+
+
+def test_missing_custom_tag_falls_back_to_description(env):
+    w, state, ev, _ = env
+    w.fill(job(tags=["Nowy Tag"], create_tags=("Nowy Tag",)))
+    _, _, logs = wait(ev, {"filled"})
+    assert any("zakładam go" in l for l in logs)
+    wait(ev, {"saved"})
+    assert state.saved[-1]["hunt_session[hunt_description]"].replace("\r\n", "\n").endswith("Nowy Tag")

@@ -15,6 +15,9 @@ Struktura strony (z zapisanej kopii "New hunt session"):
   - publiczny:  input#is_public (checkbox)
   - templaty:   a[href*="/templates/hunt_sessions/selections"][data-turbo-stream]
                 -> lista ładowana do turbo-frame#hunt_template_selector (poza formularzem)
+  - tagi:       div#hunt_tags_picker – checkboxy hunt_session[default_tags][] (wartość np. xp_skill_event)
+                i hunt_session[custom_tags][] (wartość = nazwa, np. "XP Boost"), każdy z data-label;
+                nowy własny tag: wpisz nazwę w #hunt_tags_filter i kliknij button[form=hunt_custom_tag_form]
   - SAVE:       ostatni button[type=submit] wewnątrz form.ha-form, bez atrybutu form=
 """
 from __future__ import annotations
@@ -48,6 +51,9 @@ SEL_TPL_FORM = f'{SEL_TPL_BOX} form[data-template-selector-target="form"]'
 TPL_RESPONSE = "/templates/hunt_sessions/selections/new"
 SEL_SAVE = f"{SEL_FORM} button[type=submit]:not([form])"
 SEL_DESC = "#hunt_description"
+SEL_TAGS = "#hunt_tags_picker"
+SEL_TAG_FILTER = "#hunt_tags_filter"
+SEL_TAG_CREATE = 'button[type=submit][form="hunt_custom_tag_form"]'
 # Preye: 3 karty w sekcji [data-controller=hunt-session-preys]
 SEL_PREY_CARD = '[data-hunt-session-preys-target="card"]'
 SEL_PREY_TYPE_MODAL = "#prey_type_modal"
@@ -96,7 +102,9 @@ class FillJob:
     auto_save: bool = False
     fingerprints: list[str] = field(default_factory=list)
     preys: list[dict] = field(default_factory=list)   # [{"type": "Damage Boost", "level": 5, "creature": "Dragon Lord"}]
-    description_extra: str = ""                       # np. "XP Boost · Boosted: Dragon Lord · Event: Double XP"
+    description_extra: str = ""                       # dopisek do opisu (gdy tagu nie da się ustawić)
+    tags: list[str] = field(default_factory=list)     # nazwy tagów jak na stronie: "XP Boost", "XP/Skill Event"
+    create_tags: tuple = ("XP Boost",)                # tych tagów nie ma domyślnie – zakładamy je jako własne
 
 
 class BrowserWorker:
@@ -545,6 +553,66 @@ class BrowserWorker:
                 return False
         return True
 
+    # ------------------------------------------------------------------ tagi
+    _TAG_JS = r"""([sel, label, check]) => {
+        const box = document.querySelector(sel);
+        if (!box) return 'nopicker';
+        const norm = t => (t || '').trim().toLowerCase();
+        const cb = [...box.querySelectorAll('input[type=checkbox]')]
+            .find(i => norm(i.dataset.label || i.value) === norm(label));
+        if (!cb) return 'missing';
+        if (check && !cb.checked) {
+            cb.checked = true;
+            cb.dispatchEvent(new Event('change', {bubbles: true}));   // kontroler strony dorysowuje chip
+        }
+        return cb.checked ? 'on' : 'off';
+    }"""
+
+    def _tag(self, page, label: str, check: bool = True) -> str:
+        return page.evaluate(self._TAG_JS, [SEL_TAGS, label, check])
+
+    def _create_tag(self, page, label: str) -> bool:
+        """Zakłada własny tag na koncie (jak „+ Create tag” na stronie). True, gdy się pojawił."""
+        try:
+            f = page.locator(SEL_TAG_FILTER)
+            f.click()
+            f.fill(label)
+            btn = page.locator(SEL_TAG_CREATE)
+            btn.wait_for(state="visible", timeout=3000)
+            btn.click()
+            for _ in range(20):
+                page.wait_for_timeout(250)
+                if self._tag(page, label, check=False) != "missing":
+                    break
+            f.fill("")
+            page.keyboard.press("Escape")
+        except Exception as e:  # noqa: BLE001
+            self._log(f"Nie udało się założyć tagu „{label}”: {e.__class__.__name__}")
+        return self._tag(page, label, check=False) != "missing"
+
+    def _set_tags(self, page, job: FillJob) -> list[str]:
+        """Zaznacza tagi. Zwraca te, których nie ma na stronie – trafią do opisu."""
+        if not job.tags:
+            return []
+        if self._tag(page, "", check=False) == "nopicker":
+            self._log("Na stronie nie ma wyboru tagów – dopisuję je do opisu.")
+            return list(job.tags)
+        rest = []
+        for label in job.tags:
+            st = self._tag(page, label)
+            if st == "missing" and label in job.create_tags:
+                self._log(f"Na koncie nie ma tagu „{label}” – zakładam go.")
+                if self._create_tag(page, label):
+                    st = self._tag(page, label)
+            if st == "on":
+                continue
+            self._log(f"Tagu „{label}” nie ma na stronie – dopisuję go do opisu.")
+            rest.append(label)
+        return rest
+
+    def _check_tags(self, page, labels) -> bool:
+        return all(self._tag(page, l, check=False) == "on" for l in labels)
+
     # ------------------------------------------------------------------ opis
     @staticmethod
     def _compose_description(base: str, lines: list[str]) -> str:
@@ -643,25 +711,41 @@ class BrowserWorker:
 
         self._set_fields(page, job)          # najpierw postać (jej zmiana przeładowuje preye)
         notes = self._set_preys(page, job)
+        untagged = self._set_tags(page, job)
+        tagged = [t for t in job.tags if t not in untagged]
+        if tagged:
+            self._log("Tagi: " + ", ".join(tagged))
         self._description = None
-        extra = [l for l in (job.description_extra, *notes) if l]
+        extra = [l for l in (job.description_extra, " · ".join(untagged), *notes) if l]
         if extra:
             self._description = self._compose_description(page.locator(SEL_DESC).input_value(), extra)
         self._apply_description(page)
-        for attempt in range(3):
+        ok_in_row = 0
+        for attempt in range(5):
             page.wait_for_timeout(800)
             bad = self._check_fields(page, job)
             if job.preys and not self._check_preys(page, job):
                 bad.append("preye")
+            if tagged and not self._check_tags(page, tagged):
+                bad.append("tagi")
             if not bad:
-                break
+                ok_in_row += 1
+                # strona potrafi nadpisać pola z opóźnieniem (template) – wymagamy dwóch zgodnych odczytów
+                if ok_in_row >= 2 or not used_template:
+                    break
+                continue
+            ok_in_row = 0
             self._log(f"Pola zostały zmienione przez stronę ({', '.join(bad)}) – wpisuję ponownie.")
             self._set_fields(page, job)
             if "preye" in bad:
                 self._set_preys(page, job)
+            if "tagi" in bad:
+                for t in tagged:
+                    self._tag(page, t)
             self._apply_description(page)
         else:
-            raise RuntimeError("Nie udało się utrwalić wartości w formularzu.")
+            if bad:
+                raise RuntimeError("Nie udało się utrwalić wartości w formularzu.")
 
         self._pending = job
         self._emit("filled", template_used=used_template, auto_save=job.auto_save)
